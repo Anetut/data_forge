@@ -10,7 +10,8 @@ from dataforge.paths import LANDING_DIR, WATERMARK_FILE
 
 
 def main() -> None:
-    with connect() as conn:
+    # The extraction only reads: it can't change the source, even by mistake.
+    with connect(role="reader") as conn:
         table_name = "order_item"
         extracted_at = datetime.now(UTC)
         batch_id = extracted_at.strftime("%Y%m%dT%H%M%SZ")

@@ -56,8 +56,8 @@ def main() -> None:
     rand_gen = random.Random(args.seed)
     now = datetime.now(UTC).replace(microsecond=0)
 
-    with connect() as conn:
-        # Each command registered its own handler with `set_defaults(run=...)`.
+    # Each command registered its handler and the database role it needs with `set_defaults`.
+    with connect(role=args.role) as conn:
         args.run(conn, rand_gen, now, args)
 
 
@@ -86,7 +86,8 @@ def _add_fill_db_command(commands: argparse._SubParsersAction) -> None:
         default=1.0,
         help="multiply the orders and the customers, sellers, products and offers",
     )
-    fill_db.set_defaults(run=_run_fill_db)
+    # The owner: seeding history needs historic_load, which only the table owner may run.
+    fill_db.set_defaults(run=_run_fill_db, role="owner")
 
 
 def _add_activity_command(commands: argparse._SubParsersAction) -> None:
@@ -102,7 +103,8 @@ def _add_activity_command(commands: argparse._SubParsersAction) -> None:
         "--late-orders", type=int, default=20, help="orders created days ago, inserted now"
     )
     activity.add_argument("--deletes", type=int, default=5, help="cancelled items to hard-delete")
-    activity.set_defaults(run=_run_activity)
+    # The shop's application: it writes rows, but can't change tables or their triggers.
+    activity.set_defaults(run=_run_activity, role="app")
 
 
 def _add_partner_feed_command(commands: argparse._SubParsersAction) -> None:
@@ -119,7 +121,7 @@ def _add_partner_feed_command(commands: argparse._SubParsersAction) -> None:
         help="share of lines that get an injected issue",
     )
     feed.add_argument("--out", type=Path, default=FEEDS_DIR, help="output directory")
-    feed.set_defaults(run=_run_partner_feed)
+    feed.set_defaults(run=_run_partner_feed, role="reader")  # only reads what orders can use
 
 
 def _run_fill_db(

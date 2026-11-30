@@ -76,7 +76,12 @@ The schema is managed with [Flyway](https://documentation.red-gate.com/flyway) m
 docker compose run --rm migrate
 ```
 
-Applied migrations are never edited; a change is a new `V<next>__description.sql` (CI rejects edits to existing ones). `sql/init/` only creates the empty test database on first start of the volume.
+Applied migrations are never edited; a change is a new `V<next>__description.sql` (CI rejects edits to existing ones). `sql/init/` runs once, on first start of the volume: it creates the empty test database and two least-privilege logins, `dataforge_app` (the shop) and `dataforge_reader` (the extraction). On an existing volume, create the logins once by hand:
+
+```powershell
+docker compose up -d
+docker compose exec postgres sh /docker-entrypoint-initdb.d/02-create-roles.sh
+```
 
 To start from scratch (deletes all local data; the schema is rebuilt from the migrations):
 ```powershell
