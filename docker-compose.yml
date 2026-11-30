@@ -7,6 +7,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-dataforge}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dataforge_local_only}
       POSTGRES_DB: ${POSTGRES_DB:-dataforge}
+      # Passwords for the logins created by sql/init/02-create-roles.sh (rights: migrations).
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-dataforge_app_local_only}
+      POSTGRES_READER_PASSWORD: ${POSTGRES_READER_PASSWORD:-dataforge_reader_local_only}
     ports:
       # Only reachable from this machine: the default password is public in this repo.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
