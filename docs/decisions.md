@@ -15,3 +15,4 @@
 13. **Update trigger that sets updated_at as now() on every table insert** - creating or updating rows with an outdated updated_at could lead to data loss when extracting the next set (see findings extraction test)
 14. **Add user roles** - since generator needs to simulate orders from before it needs to overwrite the updated_at, which is done by using historic_load that disables the updated_at trigger. This leads to implementing user roles that would make altering the table impossible for the application
 15. **Hard deletes handling** - the 'updated_at' watermark cannot see deleted rows. A key snapshot difference job will be implemented later, that will be scheduled to run at specific times. Afterwards a CDC will be considered (TODO)
+16. **Add index on (updated_at, id)** - indexes are added for better performance on the tables when implementation of the extraction starts so that an index may be chosen accordingly. Small reference tables won't get one
