@@ -21,5 +21,6 @@ class FileFormat(Protocol[RawValue]):
 
     def parse_row(self, raw_row: dict[str, RawValue]) -> OrderItemRow:
         """Convert one raw row from `read` into an `OrderItemRow`.
+
         Raise `ValueError` on bad values."""
         ...

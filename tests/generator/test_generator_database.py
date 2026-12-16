@@ -29,7 +29,7 @@ def test_generated_data_satisfies_all_constraints(conn, now, small_volumes):
 def test_activity_changes_rows_through_the_trigger(conn, now, small_volumes):
     _seed(conn, random.Random(2), now, small_volumes)
     started = conn.execute("SELECT now()").fetchone()
-    counts = simulate_activity(conn, random.Random(2), new_orders=10, late_orders=3, deletes=1)
+    counts = simulate_activity(conn, random.Random(2), now, new_orders=10, late_orders=3, deletes=1)
     assert counts["new orders"] == 10 and counts["late orders"] == 3
     assert counts["late items"] >= counts["late orders"]
     # Inside one transaction now() is constant: every touched row carries exactly that value.
