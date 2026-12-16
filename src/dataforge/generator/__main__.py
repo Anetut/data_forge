@@ -28,27 +28,19 @@ Example: python -m dataforge.generator --seed 7 activity --deletes 2
 
 import argparse
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import psycopg
 
 from dataforge.db import connect
-from dataforge.generator.data.orders import build_orders
-from dataforge.generator.data.reference import Volumes, build_reference
+from dataforge.errors import DatabaseNotEmptyError
 from dataforge.generator.database.activity import simulate_activity
-from dataforge.generator.database.loading import (
-    copy_rows,
-    historic_load,
-    is_empty,
-    load_reference,
-    read_sources,
-)
+from dataforge.generator.database.fill import fill_db
+from dataforge.generator.database.loading import read_sources
 from dataforge.generator.partner_feed import build_feed, write_feed
 from dataforge.generator.partner_feed.issues import DEFAULT_ISSUE_RATE
 from dataforge.paths import FEEDS_DIR
-
-HISTORY = timedelta(days=730)
 
 
 def main() -> None:
@@ -127,25 +119,18 @@ def _add_partner_feed_command(commands: argparse._SubParsersAction) -> None:
 def _run_fill_db(
     conn: psycopg.Connection, rand_gen: random.Random, now: datetime, args: argparse.Namespace
 ) -> None:
-    if not is_empty(conn):
-        raise SystemExit("Database is not empty. Recreate it: docker compose down -v && up -d")
-    reference = build_reference(rand_gen, Volumes().scaled(args.scale), before=now - HISTORY)
-    order_count = round(args.orders * args.scale)
-    orders, items = build_orders(rand_gen, reference.sources, order_count, now - HISTORY, now)
-    # Two years of history keep their own updated_at, as an import from an older system would.
-    with historic_load(conn):
-        load_reference(conn, reference)
-        copy_rows(conn, "orders", orders)
-        copy_rows(conn, "order_item", [dict(item) for item in items])
-    tables = {name: len(rows) for name, rows in reference.tables.items()}
-    _report(tables | {"orders": len(orders), "order_item": len(items)})
+    try:
+        counts = fill_db(conn, rand_gen, now, args.orders, args.scale)
+    except DatabaseNotEmptyError as error:
+        raise SystemExit(str(error)) from error
+    _report(counts)
 
 
 def _run_activity(
     conn: psycopg.Connection, rand_gen: random.Random, now: datetime, args: argparse.Namespace
 ) -> None:
     # `now` is unused: every command handler takes the same arguments.
-    _report(simulate_activity(conn, rand_gen, args.new_orders, args.late_orders, args.deletes))
+    _report(simulate_activity(conn, rand_gen, now, args.new_orders, args.late_orders, args.deletes))
 
 
 def _run_partner_feed(

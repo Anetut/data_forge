@@ -8,8 +8,9 @@ from typing import NoReturn
 
 import psycopg
 import pytest
+from psycopg import sql
 
-from dataforge.db import connect
+from dataforge.db import Role, connect
 
 # Tests never touch the main database. Created by sql/init/01-create-test-database.sh,
 # rebuilt from the migrations at the start of every test run (`test_database`).
@@ -25,9 +26,9 @@ def _skip_locally_fail_in_ci(reason: str) -> NoReturn:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """Every test that uses the database (through `conn`) is an integration test."""
+    """Every test that uses the database (`conn` or `open_connection`) is an integration test."""
     for item in items:
-        if "conn" in getattr(item, "fixturenames", ()):
+        if {"conn", "open_connection"} & set(getattr(item, "fixturenames", ())):
             item.add_marker(pytest.mark.integration)
 
 
@@ -45,6 +46,7 @@ def project_root(pytestconfig) -> Path:
 @pytest.fixture(scope="session")
 def test_database(pytestconfig) -> None:
     """Drop the test database's schema and apply every migration, once per test run.
+
     Nobody has to remember to migrate it, and leftovers from earlier runs are gone."""
     try:
         docker = subprocess.run(["docker", "info"], capture_output=True)
@@ -75,3 +77,33 @@ def conn(test_database):
     finally:
         connection.rollback()
         connection.close()
+
+
+@pytest.fixture
+def open_connection(test_database):
+    """Data is committed and the tables are emptied afterwards"""
+    opened = []
+
+    def _open(role: Role = "owner") -> psycopg.Connection:
+        try:
+            connection = connect(dbname=TEST_DATABASE, role=role)
+        except psycopg.OperationalError as error:
+            _skip_locally_fail_in_ci(f"Test database not reachable: {error}")
+        opened.append(connection)
+        return connection
+
+    yield _open
+
+    # Close all opened connections after the test
+    for connection in opened:
+        connection.close()
+    with connect(dbname=TEST_DATABASE, role="owner") as cleanup_conn:
+        # get all tables in the public schema for cleanup, excluding flyway_schema_history
+        query = (
+            "SELECT tablename FROM pg_tables "
+            "WHERE schemaname = 'public' "
+            "AND tablename <> 'flyway_schema_history'"
+        )
+        rows = cleanup_conn.execute(query).fetchall()
+        names = sql.SQL(", ").join(sql.Identifier(row[0]) for row in rows)
+        cleanup_conn.execute(sql.SQL("TRUNCATE {} CASCADE").format(names))

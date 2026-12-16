@@ -8,7 +8,7 @@ A run does four things, in this order:
 """
 
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import LiteralString
 from uuid import UUID
 
@@ -42,13 +42,13 @@ _PROGRESS_SQL: dict[OrderStatus, LiteralString] = {
 def simulate_activity(
     conn: psycopg.Connection,
     rand_gen: random.Random,
+    now: datetime,
     new_orders: int,
     late_orders: int,
     deletes: int,
 ) -> dict[str, int]:
     """One run of business activity. Returns what happened, by kind."""
     # The order of these steps is the order of random draws: changing it changes the data.
-    now = datetime.now(UTC).replace(microsecond=0)
     counts = _progress_statuses(conn, rand_gen)
     sources = read_sources(conn)
     counts |= _insert_new_orders(conn, rand_gen, sources, new_orders, now)
@@ -59,6 +59,7 @@ def simulate_activity(
 
 def _progress_statuses(conn: psycopg.Connection, rand_gen: random.Random) -> dict[str, int]:
     """Move some of the items forward in time to their next status.
+
     An item moves at most once per run."""
     # Read every candidate before the first update, so one update can't feed the next.
     candidates = {old: _item_ids(conn, old) for old, _ in PROGRESS}
